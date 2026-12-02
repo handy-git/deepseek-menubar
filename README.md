@@ -26,24 +26,7 @@ cd deepseek-menubar
 
 ## 菜单
 
-```
-dsh web 运行中
-dsh 1.2.3
-──────────────
-打开页面（Chrome）
-打开页面（Edge）
-──────────────
-重启 dsh web
-停止 dsh web
-──────────────
-✓ 开机自启本应用
-✓ 开机自启 dsh web
-──────────────
-退出
-```
-
-- 图标蓝色 = 运行中，灰色 = 已停止
-- 执行动作时图标转圈，完成后立即刷新
+<img src="Resources/preview.png" width="220" alt="菜单预览" />
 
 ## 落盘文件
 
