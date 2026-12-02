@@ -284,7 +284,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let statusTitle = busyAction.map { "⟳ \($0)…" } ?? (running ? "dsh web 运行中" : "dsh web 已停止")
         let statusRow = NSMenuItem(title: statusTitle, action: #selector(openDefault), keyEquivalent: "")
         statusRow.target = self
-        statusRow.isEnabled = running && !busy
+        statusRow.isEnabled = false
         menu.addItem(statusRow)
 
         if let version = dshVersion() {
@@ -292,7 +292,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        addAction("打开页面", #selector(openDefault), enabled: running && !busy)
         addAction("打开页面（Chrome）", #selector(openChrome), enabled: running && !busy)
         addAction("打开页面（Edge）", #selector(openEdge), enabled: running && !busy)
         menu.addItem(.separator())
