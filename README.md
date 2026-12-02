@@ -4,13 +4,23 @@ macOS 菜单栏应用，管理本机 `dsh web` 服务，自动带 token 打开�
 
 ## 安装
 
+**方式一：下载编译好的版本（推荐）**
+
+1. 前往 [Releases](https://github.com/handy-git/deepseek-menubar/releases) 下载最新的 `DeepSeek-MenuBar-x.x.x.zip`
+2. 解压，把 `DeepSeek MenuBar.app` 拖入 `/Applications`
+3. 在终端执行一次（移除 macOS 对网络下载文件的隔离标记）：
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/DeepSeek MenuBar.app"
+   ```
+4. 双击打开，菜单栏出现鲸鱼图标
+
+**方式二：本地编译**
+
 ```bash
 git clone https://github.com/handy-git/deepseek-menubar
 cd deepseek-menubar
 ./build.sh
 ```
-
-完成后菜单栏出现鲸鱼图标。
 
 **环境要求**：macOS 13+、Xcode Command Line Tools、`dsh` 已安装、端口 `3080`
 
