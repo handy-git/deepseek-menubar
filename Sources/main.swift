@@ -256,12 +256,24 @@ func bootstrapService() {
     }
 }
 
+/// 若服务 plist 仍指向旧路径（比如 app 被移动或重命名），自动修正后再启动。
+/// 保留原有的 RunAtLoad（开机自启）设置，不意外关掉它。
+private func healServicePlistIfNeeded() {
+    let path = launchAgentPath(kServiceLabel)
+    guard let dictionary = readPlist(path),
+          let program = dictionary["ProgramArguments"] as? [String],
+          program.first != selfExecutable() else { return }
+    let currentAutoStart = dictionary["RunAtLoad"] as? Bool ?? false
+    writeServicePlist(runAtLoad: currentAutoStart)
+}
+
 func startService() {
     try? FileManager.default.createDirectory(atPath: kLogDir, withIntermediateDirectories: true)
     _ = run("/bin/launchctl", ["enable", "gui/\(getuid())/\(kServiceLabel)"])
     if readPlist(launchAgentPath(kServiceLabel)) == nil {
         writeServicePlist(runAtLoad: false)
     }
+    healServicePlistIfNeeded()
     if !agentLoaded(kServiceLabel) {
         killResidue()
         _ = waitPortFree(timeout: 3)
@@ -269,7 +281,7 @@ func startService() {
     } else if !hasServiceProcess() {
         _ = run("/bin/launchctl", ["kickstart", "gui/\(getuid())/\(kServiceLabel)"])
     }
-    waitPortListening(timeout: 10)
+    waitPortListening(timeout: 5)
 }
 
 func stopService() {
@@ -282,8 +294,9 @@ func restartService() {
     _ = run("/bin/launchctl", ["bootout", "gui/\(getuid())/\(kServiceLabel)"])
     _ = waitPortFree(timeout: 5)
     killResidue()
+    healServicePlistIfNeeded()
     bootstrapService()
-    waitPortListening(timeout: 10)
+    waitPortListening(timeout: 5)
 }
 
 // MARK: - 菜单栏
@@ -511,7 +524,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func toggleServiceAutoStart() {
-        writeServicePlist(runAtLoad: !serviceAutoStartEnabled())
+        let on = !serviceAutoStartEnabled()
+        writeServicePlist(runAtLoad: on)
+        // 写 plist 后立即重新加载，让 launchd 读取新的 RunAtLoad：
+        // 关掉自启 → 重启 dsh web，保持关闭；打开自启 → 重启，保持开启
+        if agentLoaded(kServiceLabel) {
+            _ = run("/bin/launchctl", ["bootstrap", "gui/\(getuid())", launchAgentPath(kServiceLabel)])
+        }
         rebuild()
     }
 

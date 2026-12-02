@@ -49,6 +49,9 @@ jobs:
             "build/x86_64/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar" \
             -output "build/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar"
           cp Info.plist "build/DeepSeek MenuBar.app/Contents/Info.plist"
+          # CFBundleVersion 与 CFBundleShortVersionString 同步，便于将来实现自动更新
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ steps.version.outputs.value }}" \
+            "build/DeepSeek MenuBar.app/Contents/Info.plist"
           cp Resources/AppIcon.icns "build/DeepSeek MenuBar.app/Contents/Resources/AppIcon.icns"
           cp Resources/menu-on.png  "build/DeepSeek MenuBar.app/Contents/Resources/menu-on.png"
           cp Resources/menu-off.png "build/DeepSeek MenuBar.app/Contents/Resources/menu-off.png"
@@ -58,8 +61,11 @@ jobs:
 
       - name: 打包 zip
         run: |
-          cd build
-          zip -r "../DeepSeek-MenuBar-${{ steps.version.outputs.value }}.zip" "DeepSeek MenuBar.app"
+          # 用 ditto 而非 zip：zip -r 会丢失可执行权限，解压后 app 无法启动
+          ditto -c -k --sequesterRsrc --keepParent \
+            "DeepSeek MenuBar.app" \
+            "../DeepSeek-MenuBar-${{ steps.version.outputs.value }}.zip"
+        working-directory: build
 
       - name: 生成更新记录
         id: changelog
