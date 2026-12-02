@@ -51,7 +51,7 @@ cd deepseek-menubar
 1. `swiftc -O` 编译到临时目录
 2. 组装 bundle、拷入 `Info.plist` 与图标资源
 3. 校验 plist、ad-hoc 签名（`codesign --sign -`）
-4. 替换 `/Applications/DeepSeekMenuBar.app`（旧版本会先卸载）
+4. 替换 `/Applications/DeepSeek MenuBar.app`（旧版本会先卸载）
 5. 写入 `~/Library/LaunchAgents/cn.handyplus.deepseek-menubar.plist` 并 `bootstrap`，实现登录自启
 
 安装完成后菜单栏出现鲸鱼图标即可使用。
@@ -60,7 +60,7 @@ cd deepseek-menubar
 
 | 路径 | 作用 |
 | --- | --- |
-| `/Applications/DeepSeekMenuBar.app` | 应用本体，含图标与两个菜单栏图标资源 |
+| `/Applications/DeepSeek MenuBar.app` | 应用本体，含图标与两个菜单栏图标资源 |
 | `~/Library/LaunchAgents/cn.handyplus.deepseek-menubar.plist` | 本应用登录自启 |
 | `~/Library/LaunchAgents/cn.handyplus.dsh-web.plist` | `dsh web` 服务自启，`ProgramArguments` 指向 `DeepSeekMenuBar --service` |
 | `~/.dsh/logs/dsh-web.stdout.log` | 服务标准输出，token 地址从这里读取 |
@@ -90,7 +90,7 @@ launchd → DeepSeekMenuBar --service → execv(dsh, ["web"])
 ./uninstall.sh
 ```
 
-会停止服务、移除两个 LaunchAgent 和 `/Applications/DeepSeekMenuBar.app`。日志目录 `~/.dsh/logs` 保留，不删用户数据。
+会停止服务、移除两个 LaunchAgent 和 `/Applications/DeepSeek MenuBar.app`。日志目录 `~/.dsh/logs` 保留，不删用户数据。
 
 ## 常见问题
 

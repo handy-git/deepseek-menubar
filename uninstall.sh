@@ -2,7 +2,7 @@
 # 卸载 DeepSeek MenuBar：停止服务、移除两个 LaunchAgent 与应用本体
 set -euo pipefail
 
-APP="/Applications/DeepSeekMenuBar.app"
+APP="/Applications/DeepSeek MenuBar.app"
 APP_LABEL="cn.handyplus.deepseek-menubar"
 SERVICE_LABEL="cn.handyplus.dsh-web"
 UID_NUM="$(id -u)"

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-APP="/Applications/DeepSeekMenuBar.app"
+APP="/Applications/DeepSeek MenuBar.app"
 LABEL="cn.handyplus.deepseek-menubar"
 UID_NUM="$(id -u)"
 
@@ -14,7 +14,7 @@ case "$WORK" in
 esac
 trap 'rm -rf "$WORK"' EXIT
 
-BUNDLE="$WORK/DeepSeekMenuBar.app"
+BUNDLE="$WORK/DeepSeek MenuBar.app"
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 
 echo "==> 编译"
