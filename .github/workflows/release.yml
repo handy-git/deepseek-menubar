@@ -2,10 +2,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: '版本号，例如 1.0.0'
-        required: true
 
 jobs:
   build-and-release:
@@ -16,6 +12,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: 读取版本号
+        id: version
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: 编译
         run: |
@@ -32,31 +34,27 @@ jobs:
       - name: 打包 zip
         run: |
           cd build
-          zip -r "../DeepSeek-MenuBar-${{ github.event.inputs.version }}.zip" "DeepSeek MenuBar.app"
+          zip -r "../DeepSeek-MenuBar-${{ steps.version.outputs.value }}.zip" "DeepSeek MenuBar.app"
 
       - name: 生成更新记录
         id: changelog
         run: |
-          # 取上一个 tag 到现在的 commit，格式化为 changelog
           PREV=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           if [ -n "$PREV" ]; then
             LOG=$(git log "$PREV"..HEAD --pretty=format:"- %s" --no-merges)
           else
             LOG=$(git log --pretty=format:"- %s" --no-merges | head -20)
           fi
-          if [ -z "$LOG" ]; then
-            LOG="- 初始发布"
-          fi
-          # 写入文件（避免多行变量问题）
+          [ -z "$LOG" ] && LOG="- 初始发布"
           echo "$LOG" > /tmp/changelog.txt
           echo "file=/tmp/changelog.txt" >> "$GITHUB_OUTPUT"
 
       - name: 创建 Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.event.inputs.version }}
-          name: v${{ github.event.inputs.version }}
+          tag_name: v${{ steps.version.outputs.value }}
+          name: v${{ steps.version.outputs.value }}
           body_path: ${{ steps.changelog.outputs.file }}
-          files: DeepSeek-MenuBar-${{ github.event.inputs.version }}.zip
+          files: DeepSeek-MenuBar-${{ steps.version.outputs.value }}.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
