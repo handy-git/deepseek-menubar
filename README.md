@@ -5,7 +5,7 @@ macOS 菜单栏应用，管理本机 `dsh web` 服务，自动带 token 打开�
 ## 安装
 
 ```bash
-git clone <仓库地址> deepseek-menubar
+git clone https://github.com/handy-git/deepseek-menubar
 cd deepseek-menubar
 ./build.sh
 ```
