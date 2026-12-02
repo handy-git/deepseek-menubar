@@ -67,6 +67,42 @@ func listeningPID() -> Int32? {
     return Int32(first.trimmingCharacters(in: .whitespaces))
 }
 
+/// 端口占用详情：进程名 + PID，用于诊断非 dsh web 的占用
+struct PortOwner {
+    let pid: Int32
+    let name: String
+    let isDshWeb: Bool
+}
+
+func portOwner() -> PortOwner? {
+    guard let pid = listeningPID() else { return nil }
+    let command = run("/bin/ps", ["-p", "\(pid)", "-o", "command="])
+        .out.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !command.isEmpty else { return PortOwner(pid: pid, name: "未知进程", isDshWeb: false) }
+    let isDsh = command.contains("dsh web")
+    // 取可执行文件名作为显示名
+    let name = (command as NSString).lastPathComponent.split(separator: " ").first.map(String.init)
+        ?? (command as NSString).lastPathComponent
+    return PortOwner(pid: pid, name: name, isDshWeb: isDsh)
+}
+
+/// 清理 7 天前的日志文件，返回删除数量
+func cleanupOldLogs(days: Int = 7) -> Int {
+    let manager = FileManager.default
+    guard let files = try? manager.contentsOfDirectory(atPath: kLogDir) else { return 0 }
+    let deadline = Date().addingTimeInterval(-Double(days) * 86400)
+    var removed = 0
+    for file in files {
+        let path = kLogDir + "/" + file
+        guard let attrs = try? manager.attributesOfItem(atPath: path),
+              let modified = attrs[.modificationDate] as? Date else { continue }
+        if modified < deadline, (try? manager.removeItem(atPath: path)) != nil {
+            removed += 1
+        }
+    }
+    return removed
+}
+
 /// 是否已有 dsh web 进程（含尚未开始监听端口的启动阶段）
 func hasServiceProcess() -> Bool {
     let result = run("/bin/ps", ["-Ao", "command="])
@@ -258,6 +294,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var busyAction: String?
     /// 缓存 dsh 版本号，启动时后台取一次，服务启停后刷新，避免每次开菜单同步调用
     private var cachedDshVersion: String?
+    /// 有新版本时保存远程版本号，nil 表示已是最新或未检查
+    private var latestVersion: String?
 
     override init() {
         super.init()
@@ -274,6 +312,37 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 self.refreshIcon(running: running)
             }
         }
+        // 启动后清理过期日志，并检查新版本
+        DispatchQueue.global(qos: .utility).async {
+            _ = cleanupOldLogs()
+            if let latest = self.checkLatestVersion() {
+                DispatchQueue.main.async { self.latestVersion = latest }
+            }
+        }
+    }
+
+    /// 查询 GitHub 最新 Release，返回比当前版本更新的版本号
+    private func checkLatestVersion() -> String? {
+        let urlString = "https://api.github.com/repos/handy-git/deepseek-menubar/releases/latest"
+        guard let url = URL(string: urlString) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 10
+
+        let semaphore = DispatchSemaphore(value: 0)
+        var resultData: Data?
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            resultData = data
+            semaphore.signal()
+        }.resume()
+        _ = semaphore.wait(timeout: .now() + 12)
+
+        guard let data = resultData,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = json["tag_name"] as? String else { return nil }
+        let remote = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        guard let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return nil }
+        return remote.compare(current, options: .numeric) == .orderedDescending ? remote : nil
     }
 
     private func isRunning() -> Bool {
@@ -298,11 +367,25 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let running = isRunning()
         let busy = busyAction != nil
 
+        // 有新版本时置顶提示
+        if let latest = latestVersion {
+            let item = NSMenuItem(title: "可升级到 v\(latest)", action: #selector(openReleases), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
+
         let statusTitle = busyAction.map { "⟳ \($0)…" } ?? (running ? "dsh web 运行中" : "dsh web 已停止")
         let statusRow = NSMenuItem(title: statusTitle, action: #selector(openDefault), keyEquivalent: "")
         statusRow.target = self
         statusRow.isEnabled = false
         menu.addItem(statusRow)
+
+        // 端口被非 dsh web 进程占用时明确提示
+        if !running, let owner = portOwner() {
+            menu.addItem(secondaryRow("3080 被 \(owner.name) (\(owner.pid)) 占用"))
+            addAction("结束该进程并启动", #selector(killPortOwnerAndStart), enabled: !busy)
+        }
 
         if let version = cachedDshVersion {
             menu.addItem(secondaryRow("dsh \(version)"))
@@ -319,6 +402,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         } else {
             addAction("启动 dsh web", #selector(start), enabled: !busy)
         }
+        menu.addItem(.separator())
+
+        addAction("打开日志目录", #selector(openLogDir), enabled: true)
         menu.addItem(.separator())
 
         addToggle("开机自启本应用", #selector(toggleAppAutoStart), on: appAutoStartEnabled())
@@ -389,6 +475,31 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func start() { perform("启动") { startService() } }
     @objc private func stop() { perform("停止") { stopService() } }
     @objc private func restart() { perform("重启") { restartService() } }
+
+    /// 结束占用 3080 的非 dsh web 进程，然后启动服务
+    @objc private func killPortOwnerAndStart() {
+        perform("清理端口") {
+            if let owner = portOwner(), !owner.isDshWeb {
+                kill(owner.pid, SIGTERM)
+                Thread.sleep(forTimeInterval: 1)
+                if kill(owner.pid, 0) == 0 { kill(owner.pid, SIGKILL) }
+            }
+            _ = waitPortFree(timeout: 5)
+            startService()
+        }
+    }
+
+    /// 打开日志目录（Finder）
+    @objc private func openLogDir() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: kLogDir))
+    }
+
+    /// 打开 GitHub Releases 页面
+    @objc private func openReleases() {
+        if let url = URL(string: "https://github.com/handy-git/deepseek-menubar/releases/latest") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     @objc private func toggleAppAutoStart() {
         if appAutoStartEnabled() {
