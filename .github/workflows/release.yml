@@ -12,7 +12,7 @@ jobs:
 
     steps:
       - name: 拉取代码
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
@@ -53,7 +53,7 @@ jobs:
           echo "file=/tmp/changelog.txt" >> "$GITHUB_OUTPUT"
 
       - name: 创建 Release
-        uses: softprops/action-gh-release@v2.2.1
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: v${{ steps.version.outputs.value }}
           name: v${{ steps.version.outputs.value }}
