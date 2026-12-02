@@ -190,6 +190,15 @@ func waitPortFree(timeout: Double) -> Bool {
     return listeningPID() == nil
 }
 
+/// 等端口开始监听，最多等 timeout 秒
+func waitPortListening(timeout: Double) {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if listeningPID() != nil { return }
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+}
+
 /// 只清理确认属于 dsh web 的残留监听进程
 func killResidue() {
     guard let pid = listeningPID() else { return }
@@ -224,6 +233,7 @@ func startService() {
     } else if !hasServiceProcess() {
         _ = run("/bin/launchctl", ["kickstart", "gui/\(getuid())/\(kServiceLabel)"])
     }
+    waitPortListening(timeout: 10)
 }
 
 func stopService() {
@@ -237,6 +247,7 @@ func restartService() {
     _ = waitPortFree(timeout: 5)
     killResidue()
     bootstrapService()
+    waitPortListening(timeout: 10)
 }
 
 // MARK: - 菜单栏
