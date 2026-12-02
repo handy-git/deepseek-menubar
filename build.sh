@@ -34,7 +34,11 @@ codesign --verify --strict "$BUNDLE"
 echo "==> 替换 $APP"
 launchctl bootout "gui/$UID_NUM/$LABEL" 2>/dev/null || true
 pkill -x DeepSeekMenuBar 2>/dev/null || true
-sleep 0.3
+# 等旧进程完全退出再覆盖 bundle
+for i in 1 2 3 4 5; do
+  pgrep -x DeepSeekMenuBar > /dev/null 2>&1 || break
+  sleep 0.5
+done
 rm -rf "$APP"
 cp -R "$BUNDLE" "$APP"
 
