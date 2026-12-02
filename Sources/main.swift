@@ -81,8 +81,18 @@ func agentLoaded(_ label: String) -> Bool {
     run("/bin/launchctl", ["print", "gui/\(getuid())/\(label)"]).code == 0
 }
 
+/// 注入 nvm node 目录到 PATH，让 dsh（Node.js 脚本）可以找到 node
+func injectNodePath(_ dsh: String) {
+    let nodeDir = (dsh as NSString).deletingLastPathComponent
+    let current = getenv("PATH").map { String(cString: $0) } ?? ""
+    if !current.hasPrefix(nodeDir) {
+        setenv("PATH", nodeDir + ":" + current, 1)
+    }
+}
+
 func dshVersion() -> String? {
     guard let dsh = resolveDsh() else { return nil }
+    injectNodePath(dsh)
     let result = run(dsh, ["--version"])
     guard result.code == 0 else { return nil }
     return result.out.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -241,7 +251,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.autoenablesItems = false
         statusItem.menu = menu
-        refreshIcon(running: isRunning())
+        // 先显示离线图，再后台检测实际状态后更新
+        refreshIcon(running: false)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let running = self.isRunning()
+            DispatchQueue.main.async { self.refreshIcon(running: running) }
+        }
     }
 
     private func isRunning() -> Bool {
