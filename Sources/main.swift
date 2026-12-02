@@ -253,7 +253,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         guard let path = Bundle.main.path(forResource: name, ofType: "png"),
               let image = NSImage(contentsOfFile: path) else { return }
         image.size = NSSize(width: 21, height: 17)
-        image.isTemplate = true
+        // 不设 isTemplate：保留原色，蓝色与灰色在菜单栏可区分
         statusItem.button?.image = image
     }
 
