@@ -1,7 +1,9 @@
 name: Release
 
 on:
-  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -22,17 +24,37 @@ jobs:
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: 编译
+      - name: 编译 arm64
         run: |
-          mkdir -p build/DeepSeek\ MenuBar.app/Contents/MacOS
-          mkdir -p build/DeepSeek\ MenuBar.app/Contents/Resources
-          swiftc -O -o "build/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar" Sources/main.swift
+          mkdir -p build/arm64/DeepSeek\ MenuBar.app/Contents/MacOS
+          mkdir -p build/arm64/DeepSeek\ MenuBar.app/Contents/Resources
+          swiftc -O -target arm64-apple-macos13 \
+            -o "build/arm64/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar" \
+            Sources/main.swift
+
+      - name: 编译 x86_64
+        run: |
+          mkdir -p build/x86_64/DeepSeek\ MenuBar.app/Contents/MacOS
+          mkdir -p build/x86_64/DeepSeek\ MenuBar.app/Contents/Resources
+          swiftc -O -target x86_64-apple-macos13 \
+            -o "build/x86_64/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar" \
+            Sources/main.swift
+
+      - name: 合并 Universal Binary
+        run: |
+          mkdir -p "build/DeepSeek MenuBar.app/Contents/MacOS"
+          mkdir -p "build/DeepSeek MenuBar.app/Contents/Resources"
+          lipo -create \
+            "build/arm64/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar" \
+            "build/x86_64/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar" \
+            -output "build/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar"
           cp Info.plist "build/DeepSeek MenuBar.app/Contents/Info.plist"
           cp Resources/AppIcon.icns "build/DeepSeek MenuBar.app/Contents/Resources/AppIcon.icns"
           cp Resources/menu-on.png  "build/DeepSeek MenuBar.app/Contents/Resources/menu-on.png"
           cp Resources/menu-off.png "build/DeepSeek MenuBar.app/Contents/Resources/menu-off.png"
           codesign --force --deep --sign - "build/DeepSeek MenuBar.app"
           codesign --verify --strict "build/DeepSeek MenuBar.app"
+          lipo -info "build/DeepSeek MenuBar.app/Contents/MacOS/DeepSeekMenuBar"
 
       - name: 打包 zip
         run: |
@@ -42,11 +64,20 @@ jobs:
       - name: 生成更新记录
         id: changelog
         run: |
-          PREV=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -n "$PREV" ]; then
-            LOG=$(git log "$PREV"..HEAD --pretty=format:"- %s" --no-merges)
-          else
-            LOG=$(git log --pretty=format:"- %s" --no-merges | head -20)
+          # 优先读 CHANGELOG.md 中对应版本的段落
+          VERSION="v${{ steps.version.outputs.value }}"
+          if [ -f CHANGELOG.md ]; then
+            # 提取 ## v1.0.0 到下一个 ## 之间的内容
+            LOG=$(awk "/^## ${VERSION}/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md)
+          fi
+          # fallback：从 commit log 提取
+          if [ -z "$LOG" ]; then
+            PREV=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+            if [ -n "$PREV" ]; then
+              LOG=$(git log "$PREV"..HEAD --pretty=format:"- %s" --no-merges)
+            else
+              LOG=$(git log --pretty=format:"- %s" --no-merges | head -20)
+            fi
           fi
           [ -z "$LOG" ] && LOG="- 初始发布"
           echo "$LOG" > /tmp/changelog.txt
@@ -55,8 +86,8 @@ jobs:
       - name: 创建 Release
         uses: softprops/action-gh-release@v3.0.5
         with:
-          tag_name: v${{ steps.version.outputs.value }}
-          name: v${{ steps.version.outputs.value }}
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
           body_path: ${{ steps.changelog.outputs.file }}
           files: DeepSeek-MenuBar-${{ steps.version.outputs.value }}.zip
         env:

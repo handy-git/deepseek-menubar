@@ -256,6 +256,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var busyAction: String?
+    /// 缓存 dsh 版本号，启动时后台取一次，服务启停后刷新，避免每次开菜单同步调用
+    private var cachedDshVersion: String?
 
     override init() {
         super.init()
@@ -266,7 +268,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         refreshIcon(running: false)
         DispatchQueue.global(qos: .userInitiated).async {
             let running = self.isRunning()
-            DispatchQueue.main.async { self.refreshIcon(running: running) }
+            let version = dshVersion()
+            DispatchQueue.main.async {
+                self.cachedDshVersion = version
+                self.refreshIcon(running: running)
+            }
         }
     }
 
@@ -298,7 +304,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         statusRow.isEnabled = false
         menu.addItem(statusRow)
 
-        if let version = dshVersion() {
+        if let version = cachedDshVersion {
             menu.addItem(secondaryRow("dsh \(version)"))
         }
         menu.addItem(.separator())
@@ -354,7 +360,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                                            accessibilityDescription: name)
         DispatchQueue.global(qos: .userInitiated).async {
             body()
+            // 服务启停后刷新版本号缓存
+            let version = dshVersion()
             DispatchQueue.main.async {
+                self.cachedDshVersion = version
                 self.busyAction = nil
                 self.refreshIcon(running: self.isRunning())
                 self.rebuild()
