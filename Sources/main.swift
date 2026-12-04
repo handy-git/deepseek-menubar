@@ -215,6 +215,23 @@ func disableAppAutoStart() {
     _ = run("/bin/launchctl", ["disable", "gui/\(getuid())/\(kAppLabel)"])
 }
 
+// MARK: - 开机自启（一个开关同时控制本应用与 dsh web）
+
+func autoStartEnabled() -> Bool {
+    appAutoStartEnabled() && serviceAutoStartEnabled()
+}
+
+func enableAutoStart() {
+    writeServicePlist(runAtLoad: true)
+    enableAppAutoStart()
+}
+
+func disableAutoStart() {
+    // 服务 plist 保留（手动启停仍要用），只关掉开机拉起
+    writeServicePlist(runAtLoad: false)
+    disableAppAutoStart()
+}
+
 // MARK: - 服务启停
 
 func waitPortFree(timeout: Double) -> Bool {
@@ -420,8 +437,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         addAction("打开日志目录", #selector(openLogDir), enabled: true)
         menu.addItem(.separator())
 
-        addToggle("开机自启本应用", #selector(toggleAppAutoStart), on: appAutoStartEnabled())
-        addToggle("开机自启 dsh web", #selector(toggleServiceAutoStart), on: serviceAutoStartEnabled())
+        addToggle("开机自启", #selector(toggleAutoStart), on: autoStartEnabled())
         menu.addItem(.separator())
         addAction("退出", #selector(quit), enabled: true)
     }
@@ -514,22 +530,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func toggleAppAutoStart() {
-        if appAutoStartEnabled() {
-            disableAppAutoStart()
+    @objc private func toggleAutoStart() {
+        if autoStartEnabled() {
+            disableAutoStart()
         } else {
-            enableAppAutoStart()
-        }
-        rebuild()
-    }
-
-    @objc private func toggleServiceAutoStart() {
-        let on = !serviceAutoStartEnabled()
-        writeServicePlist(runAtLoad: on)
-        // 写 plist 后立即重新加载，让 launchd 读取新的 RunAtLoad：
-        // 关掉自启 → 重启 dsh web，保持关闭；打开自启 → 重启，保持开启
-        if agentLoaded(kServiceLabel) {
-            _ = run("/bin/launchctl", ["bootstrap", "gui/\(getuid())", launchAgentPath(kServiceLabel)])
+            enableAutoStart()
         }
         rebuild()
     }
